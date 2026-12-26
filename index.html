@@ -2341,14 +2341,15 @@ input,select,textarea{scroll-margin-top:80px;scroll-margin-bottom:120px}
         <button class="sess-more" id="sess-more" onclick="toggleSessMore()">Other sessions</button>
         <select id="sess-type-select" onfocus="this.dataset.prev=this.value" onchange="onSessSelect()" class="sel-input" style="display:none">
           <option value="">— pick session —</option>
-          <optgroup label="6-day rotation">
-            <option value="Chest-Bi-Shoulders">Chest · Biceps · Shoulders — D1</option>
-            <option value="Sess-C">Legs · Abs — D2 and D5, optional</option>
-            <option value="Chest-Back">Chest · Back — D3</option>
-            <option value="Shoulders-Arms">Shoulders · Arms — D4</option>
-            <option value="Back-Triceps">Back · Triceps — D6</option>
+          <optgroup label="Current split">
+            <option value="Upper-Day">Upper — Day 2 and Day 4</option>
+            <option value="Sess-C">Legs · Abs — Day 3, optional</option>
           </optgroup>
           <optgroup label="Retired">
+            <option value="Chest-Bi-Shoulders">Chest · Biceps · Shoulders — retired Dec 2026</option>
+            <option value="Chest-Back">Chest · Back — retired Dec 2026</option>
+            <option value="Shoulders-Arms">Shoulders · Arms — retired Dec 2026</option>
+            <option value="Back-Triceps">Back · Triceps — retired Dec 2026</option>
             <option value="Mon-Push">Upper 1 · Shoulders & Arms — retired Nov 2026</option>
             <option value="Thu-Upper">Upper 2 · Chest & Back — retired Nov 2026</option>
             <option value="Fri-Lower">Lower + Delts — retired (old cycle day 3)</option>
@@ -5167,7 +5168,8 @@ const TIMELINE={
 // ── ROTATION SCHEDULE ──
 // The 6-day split is a rotation, not a calendar: the next session is the one after the last one
 // logged. Legs appear twice, so position is read from the uppers.
-const ROT_UPPERS=['Chest-Bi-Shoulders','Chest-Back','Shoulders-Arms','Back-Triceps'];
+// Since 26 Dec 2026 one upper day repeats on cycle Days 2 and 4, with legs on Day 3.
+const ROT_UPPERS=['Upper-Day'];
 function _lastLogged(keys){
   try{ return (sessionLog||[]).find(s=>keys.includes(s.type))||null; }catch(e){ return null; }
 }
@@ -5183,7 +5185,7 @@ function _nextUpper(){
 function _nextInRotation(){
   const last=_lastLogged(ROT_UPPERS.concat('Sess-C'));
   if(last && last.date===today()) return last.type;
-  return last && (last.type==='Chest-Bi-Shoulders'||last.type==='Shoulders-Arms') ? 'Sess-C' : _nextUpper();
+  return last && last.type==='Upper-Day' ? 'Sess-C' : _nextUpper();
 }
 // What today's suggestion is. On the roster, Days 2 and 4 take the next upper and Day 3 takes
 // legs, which is the "drop a skipped legs day" rule without anyone having to remember it.
@@ -6023,6 +6025,9 @@ const SESSION_DEFAULTS={
     'Chest-Back':[{name:'Incline Smith Press',sets:'4',rep:'6-10'},{name:'Lat Pulldown',sets:'3',rep:'6-10'},{name:'Pec Deck Flyes',sets:'3',rep:'12-15'},{name:'Single-Arm Reverse Pec Deck',sets:'3',rep:'12-20'},{name:'Chest-Supported Row (elbows out)',sets:'3',rep:'8-12'},{name:'Cable Lateral Raise',sets:'3',rep:'12-20'}],
     'Shoulders-Arms':[{name:'Seated DB Shoulder Press',sets:'3',rep:'6-10'},{name:'Cable Lateral Raise',sets:'4',rep:'12-20'},{name:'Cable Reverse Fly',sets:'3',rep:'12-20'},{name:'Incline DB Curl',sets:'3',rep:'10-15'},{name:'Overhead Cable Triceps Extension',sets:'3',rep:'10-15'}],
     'Back-Triceps':[{name:'Lat Pulldown',sets:'4',rep:'6-10'},{name:'Iso-Lateral Low Row',sets:'4',rep:'8-12'},{name:'Overhead Cable Triceps Extension',sets:'3',rep:'10-15'},{name:'Cable Triceps Pushdown',sets:'2',rep:'10-15'},{name:'Cable Lateral Raise',sets:'3',rep:'12-20'}],
+    // -- UPPER DAY (26 Dec 2026, the user's split; replaces the four uppers above, kept so logged
+    // sessions stay editable). Same session on cycle Days 2 and 4. 19 sets. Side delts lead.
+    'Upper-Day':[{name:'Incline Smith Press',sets:'2',rep:'6-8'},{name:'Lat Pulldown',sets:'2',rep:'6-8'},{name:'Close-Grip Machine Row',sets:'2',rep:'6-8'},{name:'Cable Lateral Raise',sets:'4',rep:'10-15'},{name:'Pec Deck Flyes',sets:'2',rep:'8-12'},{name:'Reverse Pec Deck',sets:'2',rep:'12-15'},{name:'Overhead Cable Triceps Extension',sets:'3',rep:'8-12'},{name:'Preacher Curl',sets:'2',rep:'8-12'}],
     'Cardio':[{name:'Zone 2 run / walk / cycle',sets:'',reps:'',weight:''}],
 };
 
@@ -6458,13 +6463,10 @@ function renderPlanActions(){
     (custom ? '<button class="rem-btn" onclick="resetPlan()"><i class="ti ti-'+(own?'trash':'rotate')+'"></i>'+(own?'Delete session':'Reset to default')+'</button>' : '');
 }
 
-// In rotation order; subs are the user's own D1–D6 numbering.
+// In rotation order; subs are roster cycle days.
 const LIVE_SESSIONS=[
-  {v:'Chest-Bi-Shoulders', label:'Chest · Biceps · Shoulders', sub:'D1'},
-  {v:'Sess-C',             label:'Legs · Abs',                 sub:'D2 · D5 · optional'},
-  {v:'Chest-Back',         label:'Chest · Back',               sub:'D3'},
-  {v:'Shoulders-Arms',     label:'Shoulders · Arms',           sub:'D4'},
-  {v:'Back-Triceps',       label:'Back · Triceps',             sub:'D6'},
+  {v:'Upper-Day',          label:'Upper',                      sub:'Day 2 · Day 4'},
+  {v:'Sess-C',             label:'Legs · Abs',                 sub:'Day 3 · optional'},
   {v:'Cardio',             label:'Cardio',                     sub:'Zone 2'}
 ];
 
