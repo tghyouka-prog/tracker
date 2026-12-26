@@ -2932,9 +2932,19 @@ function calcTargets(kg){
   return {protLow,protHigh,protTarget:protHigh,kcal:kcalCalc,hydro:hydroCalc,carb:carbCalc,fat:fatCalc};
 }
 
+// Carbs take what is left of the calories and protein actually in force, so a manual calorie or
+// protein target still adds up. With no overrides this gives the same numbers as calcTargets.
+function _fitCarbs(t){
+  const kcal=goalOverrides.kcal!=null?goalOverrides.kcal:t.kcal;
+  const prot=goalOverrides.prot!=null?goalOverrides.prot:t.protTarget;
+  t.fat=Math.round(kcal*0.25/9);
+  t.carb=Math.max(0,Math.round((kcal-prot*4-t.fat*9)/4));
+  return t;
+}
+
 function applyWeight(kg,save_=true){
   bodyWeight=kg;
-  const t=calcTargets(kg);
+  const t=_fitCarbs(calcTargets(kg));
 
   // Update TARGETS live — all macro bars and score ring recalculate from these
   TARGETS.prot=t.protTarget;
@@ -6633,7 +6643,9 @@ function setCustomMuscle(name,group){
 function weeklySetsByMuscle(){
   const out={};
   MUSCLE_RULES.forEach(([g])=>out[g]=0);
-  const today=new Date(biologicalToday()+'T12:00:00Z');
+  // Calendar day, because sessions are dated that way. biologicalToday() is still Sunday on a
+  // Monday morning before a night shift, which counted last week's sets as this week's.
+  const today=new Date(_localDay()+'T12:00:00Z');
   const monday=new Date(today);
   monday.setUTCDate(today.getUTCDate()-((today.getUTCDay()+6)%7));
   const from=monday.toISOString().slice(0,10);
@@ -8560,6 +8572,7 @@ function exportData(){
     journeyLog,retroTicks,
     customItems,skippedToday,halfTicks,labelEdits,hiddenBuiltIn,
     weightHistory,insightsLastRead,_lastInsightCount,
+    profile,goalOverrides,goalWeight,
   };
   const json=JSON.stringify(payload,null,2);
   const blob=new Blob([json],{type:'application/json'});
@@ -8580,6 +8593,29 @@ function toggleImportArea(){
   if(area) area.classList.toggle('visible');
   const msg=document.getElementById('import-msg');
   if(msg) msg.textContent='';
+}
+
+// Goals live on their own storage keys, so they are written back here. Backups made before they
+// were included leave the current goals alone. Every value is checked, since the file is pasted in.
+function _importGoals(d){
+  const num=(v,lo,hi)=>(typeof v==='number'&&v>=lo&&v<=hi)?v:null;
+  const p=d.profile;
+  if(p&&typeof p==='object'){
+    profile={
+      sex:(p.sex==='male'||p.sex==='female')?p.sex:null,
+      age:num(p.age,13,100), heightCm:num(p.heightCm,120,230),
+      goal:['bulk','cut','maintain'].includes(p.goal)?p.goal:'bulk',
+      planMode:p.planMode==='date'?'date':'pace',
+      targetDate:/^\d{4}-\d{2}-\d{2}$/.test(p.targetDate)?p.targetDate:null
+    };
+    try{ localStorage.setItem('profile',JSON.stringify(profile)); }catch(e){}
+  }
+  if(d.goalOverrides&&typeof d.goalOverrides==='object'){
+    GOAL_FIELDS.forEach(f=>{ goalOverrides[f.k]=num(d.goalOverrides[f.k],f.min,f.max); });
+    _saveOverrides();
+  }
+  const gw=num(d.goalWeight,40,150);
+  if(gw!==null){ goalWeight=gw; try{ localStorage.setItem('goalWeight',gw); }catch(e){} }
 }
 
 function importData(){
@@ -8613,7 +8649,8 @@ function importData(){
     if(d.retroTicks) Object.assign(retroTicks,d.retroTicks);
     if(d.insightsLastRead) insightsLastRead=d.insightsLastRead;
     if(d._lastInsightCount) _lastInsightCount=d._lastInsightCount;
-    if(d.bodyWeight) applyWeight(d.bodyWeight,false);
+    _importGoals(d);                 // before applyWeight, which works the targets out from these
+    applyWeight(d.bodyWeight||bodyWeight,false);
     if(d.cycleDay!==undefined) cycleDay=d.cycleDay;
     if(d.cycleNum) cycleNum=d.cycleNum;
     if(d.streak!==undefined) dayStreak=d.streak;
@@ -8624,6 +8661,7 @@ function importData(){
     renderSessionHistory();renderProgress();
     renderWeightChart();
     renderRemovedItems();render();updateBar();
+    try{ renderProfileNote();renderSettingsProfile();renderPlanRows();renderCalHero();renderMacroRow(); }catch(e){}
     showToast('Everything restored ✓','action');
     setTimeout(()=>toggleImportArea(),1500);
   }catch(e){if(msg){msg.style.color='var(--red)';msg.textContent='Import failed: '+e.message;}}
@@ -8682,7 +8720,7 @@ function updateStreakMilestoneHint(){
 // ── SETTINGS MODAL ──
 function openSettings(){
   setTimeout(()=>{ try{ renderProfileNote(); renderSettingsProfile(); }catch(e){} },0);
-  const sz=new Blob([localStorage.getItem('protocol_v2')||'']).size;
+  const sz=new Blob([localStorage.getItem(STORE)||'']).size;
   const el=document.getElementById('settings-data-size');
   if(el) el.textContent=sz>1024?Math.round(sz/1024)+'KB':sz+'B';
   document.getElementById('settings-overlay').classList.add('open');
@@ -8985,7 +9023,7 @@ const GOAL_FIELDS=[
 function openGoalEditor(){
   const el=document.getElementById('goaledit');
   if(!el) return;
-  const calc=calcTargets(bodyWeight);
+  const calc=_fitCarbs(calcTargets(bodyWeight));
   const calcOf={kcal:calc.kcal, prot:calc.protTarget, carb:calc.carb, hydro:calc.hydro};
   el.innerHTML='<div class="ob-sheet">'+
     '<div class="ob-top"><button class="ob-back" onclick="document.getElementById(\'goaledit\').hidden=true" aria-label="Back"><i class="ti ti-arrow-left"></i></button></div>'+
